@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>YONEMAネーム</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1a1a1a">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Google Identity Services (Drive API 認証) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <!-- 最上段: 常時表示 -->
+      <div id="primary-toolbar">
+        <button class="primary-btn active" data-primary="line">✏️ 線</button>
+        <button class="primary-btn" data-primary="rough">🖌️ ラフ</button>
+        <button class="primary-btn" data-primary="annotation">📝 指示</button>
+        <button class="primary-btn" data-primary="other">⚙️ その他</button>
+      </div>
+      <!-- 2段目: コンテキストサブツール -->
+      <div id="sub-toolbar">
+        <!-- 線 -->
+        <div class="sub-group" id="sub-line">
+          <button id="btn-select" class="sub-btn">👆 選択</button>
+          <button id="btn-delete" class="sub-btn" disabled>🗑️ 削除</button>
+          <button id="btn-angle" class="sub-btn">📐 角度</button>
+          <button id="btn-divide" class="sub-btn" disabled>✂️ 分割</button>
+          <button id="btn-reset-view" class="sub-btn">🔍 全体</button>
+          <button id="btn-undo" class="sub-btn" data-undo disabled>↩️ 取消</button>
+          <button id="btn-clear" class="sub-btn">🆑 消去</button>
+        </div>
+        <!-- ラフ -->
+        <div class="sub-group hidden" id="sub-rough">
+          <button id="btn-rough-pen" class="sub-btn active">🖌️ ペン</button>
+          <button id="btn-rough-stamp" class="sub-btn">📦 スタンプ</button>
+          <button id="btn-reset-view-r" class="sub-btn">🔍 全体</button>
+          <button id="btn-undo-r" class="sub-btn" data-undo disabled>↩️ 取消</button>
+          <button id="btn-clear-r" class="sub-btn">🆑 消去</button>
+        </div>
+        <!-- 指示 -->
+        <div class="sub-group hidden" id="sub-annotation">
+          <button id="btn-anno-pen" class="sub-btn active">🖊️ ペン</button>
+          <button id="btn-anno-text" class="sub-btn">🔤 テキスト</button>
+          <button id="btn-reset-view-a" class="sub-btn">🔍 全体</button>
+          <button id="btn-undo-a" class="sub-btn" data-undo disabled>↩️ 取消</button>
+          <button id="btn-clear-a" class="sub-btn">🆑 消去</button>
+        </div>
+        <!-- その他 -->
+        <div class="sub-group hidden" id="sub-other">
+          <button id="btn-guides" class="sub-btn">📏 補助線</button>
+          <button id="btn-prompt" class="sub-btn">📋 プロンプト</button>
+          <button id="btn-library" class="sub-btn">📚 ライブラリ</button>
+          <button id="btn-export-open" class="sub-btn">📤 書き出し</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="canvas-container">
+      <canvas id="main-canvas"></canvas>
+    </main>
+
+    <!-- 描画ツールパネル（ラフ/指示モード時） -->
+    <div id="draw-tools" class="hidden">
+      <div class="tool-section">
+        <span class="tool-label">色</span>
+        <button class="color-btn active" data-color="#1a1a1a" style="background:#1a1a1a" title="黒"></button>
+        <button class="color-btn"        data-color="#cc0000" style="background:#cc0000" title="赤"></button>
+        <button class="color-btn"        data-color="#0044cc" style="background:#0044cc" title="青"></button>
+        <button class="color-btn"        data-color="#007700" style="background:#007700" title="緑"></button>
+        <button class="color-btn"        data-color="#888888" style="background:#888888" title="灰"></button>
+      </div>
+      <div class="tool-section">
+        <span class="tool-label">太さ</span>
+        <button class="size-btn active" data-size="2">細</button>
+        <button class="size-btn"        data-size="5">中</button>
+        <button class="size-btn"        data-size="10">太</button>
+      </div>
+      <div class="tool-section">
+        <button id="btn-eraser">⬜ 消しゴム</button>
+        <button id="btn-clear-layer">🗑️ レイヤー消去</button>
+      </div>
+    </div>
+
+    <!-- ステータスバー（ページタブ + ズーム） -->
+    <div id="status-bar">
+      <div id="page-tabs"></div>
+      <span id="zoom-info">100%</span>
+    </div>
+
+    <!-- トースト通知（キャンバス上に一時表示） -->
+    <div id="status-toast"></div>
+
+    <!-- ========== モーダル群 ========== -->
+
+    <!-- 角度調整 -->
+    <div id="angle-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>角度調整</h3>
+        <div class="angle-control">
+          <input type="number" id="angle-input" min="-180" max="180" step="1" value="0">
+          <span>°</span>
+        </div>
+        <input type="range" id="angle-slider" min="-180" max="180" step="1" value="0">
+        <div class="modal-buttons">
+          <button id="angle-cancel">キャンセル</button>
+          <button id="angle-apply">適用</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 補助線設定 -->
+    <div id="guides-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>補助線の表示</h3>
+        <label><input type="checkbox" id="guide-outer"  checked> 外枠（裁ち落とし）</label>
+        <label><input type="checkbox" id="guide-inner"  checked> 内枠（基本枠）</label>
+        <label><input type="checkbox" id="guide-divide" checked> 等分割ガイド
+          <span style="margin-left:6px;font-size:12px;">
+            <span style="color:#ff9600">●2</span>
+            <span style="color:#28c850;margin-left:4px;">●3</span>
+            <span style="color:#b450ff;margin-left:4px;">●4</span>
+          </span>
+        </label>
+        <label><input type="checkbox" id="guide-grid"   checked> グリッド</label>
+        <label><input type="checkbox" id="guide-snap"   checked> グリッドにスナップ</label>
+        <div class="modal-buttons">
+          <button id="guides-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2線間分割 -->
+    <div id="divide-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>✂️ 2線間を等分割</h3>
+        <p style="font-size:13px;color:#aaa;margin-bottom:14px;">選択した2本の線の間に等間隔で分割線を追加します。</p>
+        <div class="angle-control">
+          <label style="white-space:nowrap;">区画数:</label>
+          <input type="number" id="divide-count" min="2" max="20" step="1" value="3">
+          <span>等分</span>
+        </div>
+        <p style="font-size:12px;color:#888;margin-top:4px;">「3等分」→ 分割線2本追加</p>
+        <div class="modal-buttons">
+          <button id="divide-cancel">キャンセル</button>
+          <button id="divide-apply">分割実行</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- プロンプト管理 -->
+    <div id="prompt-modal" class="modal hidden">
+      <div class="modal-content prompt-modal-content">
+        <h3>📋 プロンプト管理</h3>
+
+        <section class="prompt-section">
+          <h4>ページ共通プロンプト <small>（画風・キャラ設定など）</small></h4>
+          <textarea id="page-prompt-input" rows="3"
+            placeholder="例: manga style, monochrome, detailed lineart, 1girl with short brown hair..."></textarea>
+        </section>
+
+        <section class="prompt-section">
+          <h4>構図テンプレート <small>（タップでプロンプトに追加）</small></h4>
+          <div class="template-group">
+            <span class="tpl-label">📷 カメラアングル</span>
+            <div class="template-chips" id="tpl-angle"></div>
+          </div>
+          <div class="template-group">
+            <span class="tpl-label">🎬 ショットサイズ</span>
+            <div class="template-chips" id="tpl-shot"></div>
+          </div>
+          <div class="template-group">
+            <span class="tpl-label">🔭 レンズ</span>
+            <div class="template-chips" id="tpl-lens"></div>
+          </div>
+        </section>
+
+        <section class="prompt-section">
+          <div class="panel-header">
+            <h4>コマごとのプロンプト</h4>
+            <button id="btn-add-panel">＋ コマ追加</button>
+          </div>
+          <div id="panel-list"></div>
+        </section>
+
+        <div class="modal-buttons">
+          <button id="prompt-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 素材ライブラリ -->
+    <div id="library-modal" class="modal hidden">
+      <div class="modal-content library-modal-content">
+        <h3>📚 素材ライブラリ</h3>
+
+        <!-- カテゴリフィルター -->
+        <div class="lib-categories" id="lib-categories"></div>
+
+        <!-- 素材グリッド -->
+        <div class="lib-grid" id="lib-grid"></div>
+
+        <!-- アップロードエリア -->
+        <div class="lib-upload-section">
+          <div class="lib-upload-row">
+            <select id="lib-upload-category" class="lib-select"></select>
+            <label class="lib-checkbox-label">
+              <input type="checkbox" id="lib-remove-white" checked>
+              白背景を透過
+            </label>
+          </div>
+          <div class="lib-upload-row">
+            <label class="lib-file-label">
+              ＋ 素材を追加<input type="file" id="lib-file-input" accept="image/png,image/jpeg,image/webp" multiple>
+            </label>
+            <button id="lib-zip-export">📦 ZIP書き出し</button>
+            <label class="lib-file-label">
+              📥 ZIP読み込み<input type="file" id="lib-zip-input" accept=".zip">
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-buttons">
+          <button id="library-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 書き出し -->
+    <div id="export-modal" class="modal hidden">
+      <div class="modal-content export-modal-content">
+        <h3>📤 書き出し</h3>
+
+        <!-- 画像・プロンプト -->
+        <div class="export-section-title">── 画像・プロンプト ──</div>
+        <div class="export-btn-group">
+          <button id="btn-export-full">🖼️ フルPNG（全レイヤー＋素材）</button>
+          <button id="btn-export-rough">🖼️ ラフのみPNG</button>
+          <button id="btn-export-lines">🖼️ 線画PNG（ControlNet用）</button>
+          <button id="btn-export-txt">📄 プロンプト .txt</button>
+          <button id="btn-export-json">📄 プロンプト .json</button>
+        </div>
+
+        <!-- プロジェクト保存（ローカルファイル） -->
+        <div class="export-section-title">── プロジェクト保存 ──</div>
+        <div class="export-btn-group">
+          <button id="btn-proj-save-local">📄 ファイルに保存 (.json)</button>
+          <label class="export-file-btn">
+            📂 ファイルから読み込み
+            <input type="file" id="proj-load-file-input" accept=".json">
+          </label>
+        </div>
+
+        <!-- Google Drive -->
+        <div class="export-section-title">── Google Drive ──</div>
+        <div id="drive-auth-area" class="export-btn-group">
+          <!-- JS で動的レンダリング -->
+        </div>
+
+        <div class="modal-buttons">
+          <button id="export-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drive 設定モーダル -->
+    <div id="drive-config-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>⚙️ Google Drive 設定</h3>
+        <p style="font-size:12px;color:#aaa;margin-bottom:12px;">
+          Google Cloud Console で OAuth 2.0 クライアントID（Webアプリ）を作成し、<br>
+          このアプリのURLを「承認済みJavaScript生成元」に登録してください。
+        </p>
+        <label style="display:block;font-size:13px;color:#ccc;margin-bottom:6px;">クライアントID</label>
+        <input type="text" id="drive-client-id-input"
+          placeholder="000000000000-xxxx.apps.googleusercontent.com"
+          style="width:100%;padding:8px;background:#1e1e1e;color:#eee;border:1px solid #555;border-radius:4px;font-size:13px;box-sizing:border-box;">
+        <div class="modal-buttons" style="margin-top:16px;">
+          <button id="drive-config-cancel">キャンセル</button>
+          <button id="drive-config-save">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drive ファイル選択モーダル -->
+    <div id="drive-load-modal" class="modal hidden">
+      <div class="modal-content">
+        <h3>📥 Driveから読み込み</h3>
+        <p style="font-size:12px;color:#aaa;margin-bottom:10px;">「YONEMAネーム」フォルダのプロジェクト一覧</p>
+        <div id="drive-file-list" style="max-height:45vh;overflow-y:auto;"></div>
+        <div class="modal-buttons">
+          <button id="drive-load-close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- テキスト入力パネル（固定下部） -->
+    <div id="text-input-panel" class="hidden">
+      <div class="text-panel-toolbar">
+        <div class="text-panel-sizes">
+          <span class="txt-size-label">サイズ</span>
+          <input type="range" id="text-size-slider" min="20" max="200" step="4" value="72">
+          <span id="text-size-display">72</span>
+        </div>
+        <div class="text-panel-colors">
+          <button class="txt-color-btn active" data-color="#1a1a1a" style="background:#1a1a1a"></button>
+          <button class="txt-color-btn" data-color="#cc0000" style="background:#cc0000"></button>
+          <button class="txt-color-btn" data-color="#0044cc" style="background:#0044cc"></button>
+          <button class="txt-color-btn" data-color="#007700" style="background:#007700"></button>
+        </div>
+        <div class="text-panel-actions">
+          <button id="text-input-cancel">キャンセル</button>
+          <button id="text-input-confirm">✓ 確定</button>
+        </div>
+      </div>
+      <textarea id="text-input-field" rows="3" placeholder="テキストを入力..."></textarea>
+    </div>
+
+  </div><!-- #app -->
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/undo.js"></script>
+  <script src="js/lines.js"></script>
+  <script src="js/viewport.js"></script>
+  <script src="js/layers.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/material-layer.js"></script>
+  <script src="js/text-layer.js"></script>
+  <script src="js/prompt.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/drive.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/canvas.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+  </script>
+</body>
+</html>

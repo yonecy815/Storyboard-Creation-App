@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head><title>Icon Generator</title></head>
+<body>
+<canvas id="c192" width="192" height="192"></canvas>
+<canvas id="c512" width="512" height="512"></canvas>
+<br>
+<button onclick="download()">ダウンロード</button>
+<script>
+function drawIcon(canvas) {
+  const s = canvas.width;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(0, 0, s, s);
+  // ペン
+  ctx.strokeStyle = '#4a7aff';
+  ctx.lineWidth = s * 0.07;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(s * 0.25, s * 0.75);
+  ctx.lineTo(s * 0.65, s * 0.35);
+  ctx.stroke();
+  // ペン先
+  ctx.fillStyle = '#4a7aff';
+  ctx.beginPath();
+  ctx.moveTo(s * 0.65, s * 0.35);
+  ctx.lineTo(s * 0.75, s * 0.25);
+  ctx.lineTo(s * 0.72, s * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  // ページ線
+  ctx.strokeStyle = '#888';
+  ctx.lineWidth = s * 0.03;
+  [[0.2,0.55,0.55,0.55],[0.2,0.65,0.45,0.65],[0.2,0.75,0.35,0.75]].forEach(([x1,y1,x2,y2])=>{
+    ctx.beginPath(); ctx.moveTo(s*x1,s*y1); ctx.lineTo(s*x2,s*y2); ctx.stroke();
+  });
+}
+drawIcon(document.getElementById('c192'));
+drawIcon(document.getElementById('c512'));
+function download() {
+  ['c192','c512'].forEach(id => {
+    const a = document.createElement('a');
+    a.href = document.getElementById(id).toDataURL('image/png');
+    a.download = `icon-${id.replace('c','')}.png`;
+    a.click();
+  });
+}
+</script>
+</body>
+</html>
